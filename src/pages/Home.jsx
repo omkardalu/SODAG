@@ -1,6 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import ContributorCard from '../components/ContributorCard.jsx'
 import { contributors, REPO_URL } from '../lib/contributors.js'
+
+const EMPTY_PROFILE = {
+  name: '',
+  github: '',
+  role: '',
+  bio: '',
+  skills: '',
+}
+const DRAFT_KEY = 'sodag-profile-draft'
 
 function slugify(value) {
   return value
@@ -8,24 +17,56 @@ function slugify(value) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'your-name'
+    .replace(/^-|-$/g, '')
+}
+
+function readDraft() {
+  try {
+    const saved = sessionStorage.getItem(DRAFT_KEY)
+    if (!saved) return EMPTY_PROFILE
+
+    const draft = JSON.parse(saved)
+    return Object.fromEntries(
+      Object.keys(EMPTY_PROFILE).map((key) => [
+        key,
+        typeof draft[key] === 'string' ? draft[key] : '',
+      ]),
+    )
+  } catch (error) {
+    console.error('Unable to restore the saved profile draft.', error)
+    return EMPTY_PROFILE
+  }
+}
+
+function saveDraft(profile) {
+  try {
+    if (Object.values(profile).some((value) => value.trim())) {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(profile))
+    } else {
+      sessionStorage.removeItem(DRAFT_KEY)
+    }
+    return ''
+  } catch (error) {
+    console.error('Unable to save the profile draft in this tab.', error)
+    return 'This browser could not save your draft. Copy your profile before refreshing or leaving this page.'
+  }
 }
 
 function Home() {
-  const [profile, setProfile] = useState({
-    name: '',
-    github: '',
-    role: '',
-    bio: '',
-    skills: '',
-  })
+  const [profile, setProfile] = useState(readDraft)
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState('')
+  const [draftError, setDraftError] = useState('')
+  const [githubOpened, setGithubOpened] = useState(false)
+  const jsonRef = useRef(null)
 
   const updateProfile = (event) => {
-    setProfile((current) => ({ ...current, [event.target.name]: event.target.value }))
+    const updatedProfile = { ...profile, [event.target.name]: event.target.value }
+    setProfile(updatedProfile)
+    setDraftError(saveDraft(updatedProfile))
     setCopied(false)
     setCopyError('')
+    setGithubOpened(false)
   }
 
   const skills = profile.skills.split(',').map((skill) => skill.trim()).filter(Boolean)
@@ -38,20 +79,53 @@ function Home() {
   }
   const profileJson = JSON.stringify(profileData, null, 2)
   const hasName = Boolean(profile.name.trim())
-  const filename = `${slugify(profile.name)}.json`
+  const profileSlug = slugify(profile.name) || slugify(profile.github)
+  const existingProfile = contributors.find((contributor) => contributor.slug === profileSlug)
+  const filename = `${profileSlug || 'your-name'}.json`
+  const canCreateProfile = hasName && Boolean(profileSlug) && !existingProfile
   const editorUrl = `${REPO_URL}/new/main?${new URLSearchParams({
     filename: `src/contributors/${filename}`,
   })}`
 
   const copyProfile = async () => {
+    if (!canCreateProfile) return
+
     try {
       await navigator.clipboard.writeText(profileJson)
       setCopied(true)
       setCopyError('')
     } catch {
-      setCopyError('Clipboard access was blocked. Select and copy the profile text above instead.')
+      jsonRef.current?.select()
+      setCopied(false)
+      setCopyError('Clipboard access was blocked. The JSON is selected; copy it, then confirm below.')
     }
   }
+
+  const confirmManualCopy = () => {
+    setCopied(true)
+    setCopyError('')
+  }
+
+  const clearDraft = () => {
+    setProfile(EMPTY_PROFILE)
+    setCopied(false)
+    setCopyError('')
+    setGithubOpened(false)
+    setDraftError(saveDraft(EMPTY_PROFILE))
+  }
+
+  const steps = [
+    ['01', 'Make it yours', 'Add a name and choose a unique profile URL.', canCreateProfile],
+    ['02', 'Copy your profile', 'We’ll format the file for you.', copied],
+    [
+      '03',
+      'Create your PR',
+      githubOpened
+        ? 'GitHub is open in another tab. Finish there.'
+        : 'Paste the file on GitHub and propose your changes.',
+      false,
+    ],
+  ]
 
   return (
     <>
@@ -78,7 +152,7 @@ function Home() {
           <span className="rounded-full bg-paper/10 px-3 py-1.5 font-semibold text-paper">
             {contributors.length} {contributors.length === 1 ? 'profile' : 'profiles'} live
           </span>
-          <span>Every profile is someone’s first contribution.</span>
+          <span>Every profile started with someone’s first contribution.</span>
         </div>
       </section>
 
@@ -95,22 +169,19 @@ function Home() {
           </p>
         </div>
 
-        <ol className="mt-7 grid gap-3 sm:grid-cols-3">
-          {[
-            ['01', 'Make it yours', 'Add a name and a few details.'],
-            ['02', 'Copy your profile', 'We’ll format the file for you.'],
-            ['03', 'Open your first PR', 'Add one file on GitHub. That’s it!'],
-          ].map(([number, title, description], index) => {
-            const complete = index === 0 ? hasName : index === 1 ? copied : false
+        <ol aria-label="Profile contribution steps" className="mt-7 grid gap-3 sm:grid-cols-3">
+          {steps.map(([number, title, description, complete], index) => {
+            const current = index === (copied ? 2 : 0)
             return (
               <li
                 key={number}
                 className={`rounded-2xl border p-4 transition-colors ${
-                  complete ? 'border-cobalt/40 bg-[#e8ecff]' : 'border-ink/10 bg-white/70'
+                  complete || current ? 'border-cobalt/40 bg-[#e8ecff]' : 'border-ink/10 bg-white/70'
                 }`}
+                aria-current={current ? 'step' : undefined}
               >
                 <span className={`inline-flex size-8 items-center justify-center rounded-full text-sm font-bold ${
-                  complete ? 'bg-cobalt text-white' : 'bg-ink/5 text-ink/60'
+                  complete ? 'bg-cobalt text-white' : current ? 'bg-cobalt/15 text-cobalt' : 'bg-ink/5 text-ink/60'
                 }`}>
                   {complete ? '✓' : number}
                 </span>
@@ -134,6 +205,7 @@ function Home() {
                   value={profile.name}
                   onChange={updateProfile}
                   placeholder="Ada Lovelace"
+                  maxLength={80}
                   required
                   className="mt-1.5 w-full rounded-xl border border-ink/20 bg-paper px-3.5 py-3 font-normal placeholder:text-ink/40"
                 />
@@ -181,6 +253,19 @@ function Home() {
                 />
               </label>
             </div>
+            <p className="mt-4 rounded-xl bg-paper px-3.5 py-3 text-sm text-ink/70">
+              Your profile will be public after your pull request is merged. Skip anything personal.
+            </p>
+            {hasName && !profileSlug && (
+              <p role="status" className="mt-2 text-sm font-medium text-[#9c2f1d]">
+                Add your GitHub username to create a profile filename using letters and numbers.
+              </p>
+            )}
+            {existingProfile && (
+              <p role="status" className="mt-2 text-sm font-medium text-[#9c2f1d]">
+                A profile named “{existingProfile.name}” already uses this URL. Edit your name to make a unique profile page, for example “{profile.name.trim()} 2”.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-4">
@@ -215,39 +300,74 @@ function Home() {
                   <h3 className="font-bold">Your profile file</h3>
                   <p className="mt-1 text-xs text-paper/60">src/contributors/{filename}</p>
                 </div>
+                {hasName && (
+                  <button
+                    type="button"
+                    onClick={clearDraft}
+                    className="shrink-0 rounded-lg px-2 py-2 text-xs font-medium text-paper/70 underline underline-offset-2 transition-colors hover:text-white"
+                  >
+                    Start over
+                  </button>
+                )}
+              </div>
+              <textarea
+                ref={jsonRef}
+                aria-label="Generated profile JSON"
+                readOnly
+                value={profileJson}
+                onClick={(event) => event.currentTarget.select()}
+                rows={8}
+                className="mt-4 max-h-52 min-h-40 w-full resize-y overflow-auto rounded-xl bg-[#07101d] p-4 font-mono text-xs leading-relaxed text-[#d9e0ff] focus-visible:outline-paper"
+              />
+              <p aria-live="polite" className={`mt-2 min-h-5 text-xs ${copyError || draftError ? 'text-[#ffb4a8]' : 'text-paper/65'}`}>
+                {copyError || draftError || (copied
+                  ? 'Copied! Your profile is ready to paste into GitHub.'
+                  : 'Draft saved in this tab only; nothing is sent to GitHub yet.')}
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={copyProfile}
-                  disabled={!hasName}
-                  className="shrink-0 rounded-lg bg-paper px-3 py-2 text-sm font-bold text-ink transition-colors hover:bg-[#dfe6ff] disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!canCreateProfile}
+                  className="rounded-xl bg-paper px-4 py-3 font-bold text-ink transition-colors hover:bg-[#dfe6ff] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {copied ? 'Copied!' : 'Copy profile'}
+                  {copied ? 'Copied ✓' : 'Copy profile JSON'}
                 </button>
+                {copyError && (
+                  <button
+                    type="button"
+                    onClick={confirmManualCopy}
+                    className="rounded-xl border border-paper/40 px-4 py-3 text-sm font-semibold text-paper transition-colors hover:bg-paper/10"
+                  >
+                    I copied it manually
+                  </button>
+                )}
               </div>
-              <pre className="mt-4 max-h-52 flex-1 overflow-auto rounded-xl bg-[#07101d] p-4 text-xs leading-relaxed text-[#d9e0ff]" tabIndex={0}>
-                <code>{profileJson}</code>
-              </pre>
-              <p aria-live="polite" className={`mt-2 min-h-5 text-xs ${copyError ? 'text-[#ffb4a8]' : 'text-paper/65'}`}>
-                {copyError || (copied ? 'Nice! Your profile is ready for GitHub.' : 'Your details stay in this browser until you leave.')}
-              </p>
               <a
                 href={editorUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-disabled={!hasName}
+                aria-disabled={!canCreateProfile || !copied}
+                tabIndex={canCreateProfile && copied ? undefined : -1}
                 onClick={(event) => {
-                  if (!hasName) event.preventDefault()
+                  if (!canCreateProfile || !copied) {
+                    event.preventDefault()
+                    return
+                  }
+                  setGithubOpened(true)
                 }}
                 className={`mt-3 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-center font-bold transition-colors ${
-                  hasName
+                  canCreateProfile && copied
                     ? 'bg-cobalt text-white hover:bg-[#5369ff]'
                     : 'pointer-events-none bg-paper/10 text-paper/40'
                 }`}
               >
-                Open GitHub to make your PR <span aria-hidden="true">↗</span>
+                {githubOpened ? 'Return to your GitHub PR' : 'Continue to GitHub'} <span aria-hidden="true">↗</span>
               </a>
-              <p className="mt-2 text-center text-xs text-paper/60">
-                Paste your copied profile into the new file, then choose “Propose changes”.
+              <p className="mt-2 text-center text-xs leading-relaxed text-paper/60">
+                {copied
+                  ? 'In the new tab: paste your profile, choose “Propose changes”, then “Create pull request”. Sign in if GitHub asks.'
+                  : 'Copy your profile first. GitHub will ask you to sign in or create an account if needed.'}
               </p>
             </div>
           </div>

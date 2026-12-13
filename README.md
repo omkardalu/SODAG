@@ -20,7 +20,7 @@ Other scripts: `npm run build` (production build), `npm run lint`, `npm run prev
 
 ## Add your profile
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md).
+Use the profile builder on the home page to create your profile JSON and open a pull request without installing Git. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full steps or the local Git workflow.
 
 ## Deploying
 

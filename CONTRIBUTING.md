@@ -1,8 +1,17 @@
 # Contributing to SODAG
 
-Adding yourself takes one file and one pull request.
+Adding yourself takes one profile file and one pull request. You can do it entirely in your browser—no Git installation or command line required.
 
-## Steps
+## Easiest way: use the website
+
+1. Open the SODAG home page and fill in the profile builder.
+2. Select **Copy profile**, then **Open GitHub to make your PR**.
+3. Paste your profile into the new file. Make sure its name ends in `.json` and is in `src/contributors/`.
+4. Choose **Propose changes**, then **Create pull request**.
+
+That’s your first pull request! Once it is merged, your page is live at `/your-name`.
+
+## Use Git locally
 
 1. Fork this repository and clone your fork.
 2. Create a branch: `git checkout -b add-your-name`
@@ -11,8 +20,6 @@ Adding yourself takes one file and one pull request.
 5. Run `npm install`, then `npm run dev` and open `http://localhost:5173/your-name` to check your page.
 6. Run `npm run build` and `npm run lint` to make sure nothing breaks.
 7. Commit, push, and open a pull request against `main`.
-
-Once it is merged, your page is live at `/your-name`.
 
 ## File rules
 

@@ -1,5 +1,4 @@
 import { Link, NavLink } from 'react-router-dom'
-import { CONTRIBUTING_URL } from '../lib/contributors.js'
 
 const linkClass = ({ isActive }) =>
   `rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-ink/5 ${
@@ -17,12 +16,12 @@ function Navbar() {
           <NavLink to="/" end className={linkClass}>
             People
           </NavLink>
-          <a
-            href={CONTRIBUTING_URL}
+          <Link
+            to="/#make-profile"
             className="rounded-md bg-ink px-3 py-2 text-sm font-medium text-paper transition-colors hover:bg-cobalt"
           >
             Add your profile
-          </a>
+          </Link>
         </nav>
       </div>
     </header>
